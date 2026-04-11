@@ -56,14 +56,19 @@ def clean_response(text: str) -> str:
     text = re.sub(r'\s+', ' ', text).strip()
     return text
 
-def get_llm_response(messages: list, language: str = "en") -> str:
+def get_llm_response(messages: list, language: str = "en") -> tuple[str, list[str]]:
+    """
+    Returns:
+        cleaned response text (str) — still contains emotion tags for TTS
+        rag_chunk_ids (list[str])  — IDs of retrieved RAG chunks, for logging
+    """
     last_user_msg = ""
     for m in reversed(messages):
         if m["role"] == "user":
             last_user_msg = m["content"]
             break
 
-    rag_context = retrieve_mct_context(last_user_msg)
+    rag_context, rag_chunk_ids = retrieve_mct_context(last_user_msg)
     system_prompt = MCT_SYSTEM_PROMPT.format(rag_context=rag_context)
 
     response = ollama.chat(
@@ -76,7 +81,7 @@ def get_llm_response(messages: list, language: str = "en") -> str:
     cleaned = clean_response(raw)
     print(f"LLM raw:     {raw[:120]}")
     print(f"LLM cleaned: {cleaned}")
-    return cleaned  # still has tags — TTS will process them
+    return cleaned, rag_chunk_ids
 
 def get_display_text(text: str) -> str:
     """Strip tags for display in UI — tags are for TTS only."""

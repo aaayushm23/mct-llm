@@ -84,8 +84,12 @@ async def voice_turn(
     if not safety_check["safe"]:
         print(f"CRISIS DETECTED [{language}]: {transcript}")
         if session_id:
-            log_turn(session_id, turn_number, transcript,
-                    safety_check["message"], language, phase, is_crisis=True)
+            log_turn(
+                session_id, turn_number, transcript,
+                safety_check["message"], language, phase,
+                is_crisis=True,
+                rag_chunks=[]          # no RAG retrieved for crisis turns
+            )
         crisis_audio = text_to_speech(safety_check["message"])
         return Response(
             content=crisis_audio,
@@ -110,8 +114,8 @@ async def voice_turn(
     if len(history) > 20:
         history = history[-20:]
 
-    # Step 4: LLM with full history
-    response_text = get_llm_response(history, language)
+    # Step 4: LLM with full history — now returns (response_text, rag_chunk_ids)
+    response_text, rag_chunks = get_llm_response(history, language)
 
     # Step 5: output safety gate
     output_check = check_output(response_text)
@@ -126,10 +130,13 @@ async def voice_turn(
     if session_id:
         conversation_store[session_id] = history
 
-    # Step 8: log turn
+    # Step 8: log turn — rag_chunks now captured and stored
     if session_id:
-        log_turn(session_id, turn_number, transcript,
-                display_response, language, phase)
+        log_turn(
+            session_id, turn_number, transcript,
+            display_response, language, phase,
+            rag_chunks=rag_chunks
+        )
 
     # Step 9: TTS gets full tagged text for emotion processing
     audio_response = text_to_speech(final_response)
@@ -172,7 +179,8 @@ async def chat_websocket(websocket: WebSocket):
             if len(conversation_history) > 20:
                 conversation_history = conversation_history[-20:]
 
-            response_text = get_llm_response(conversation_history, current_language)
+            # Unpack tuple — rag_chunks available here if needed for future WS logging
+            response_text, rag_chunks = get_llm_response(conversation_history, current_language)
             output_check = check_output(response_text)
             final_response = output_check["text"]
             display_response = get_display_text(final_response)

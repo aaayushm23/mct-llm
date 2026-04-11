@@ -12,12 +12,18 @@ collection = client.get_or_create_collection(
     embedding_function=embedding_fn
 )
 
-def retrieve_mct_context(query: str, n_results: int = 2) -> str:
+def retrieve_mct_context(query: str, n_results: int = 2) -> tuple[str, list[str]]:
+    """
+    Returns:
+        context: str  — joined chunks for injection into system prompt
+        chunks:  list[str] — raw individual chunks for logging
+    """
     results = collection.query(
         query_texts=[query],
         n_results=n_results
     )
     chunks = results["documents"][0]
+    ids = results["ids"][0]
     context = "\n\n---\n\n".join(chunks)
-    print(f"RAG retrieved {len(chunks)} chunks for: '{query[:50]}'")
-    return context
+    print(f"RAG retrieved {len(chunks)} chunks {ids} for: '{query[:50]}'")
+    return context, ids
