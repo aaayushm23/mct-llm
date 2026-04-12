@@ -87,7 +87,18 @@ export default function App() {
         if (state === "idle" || state === "waiting") {
           h = 3 + Math.abs(Math.sin(Date.now() / 2000 + i * 0.4)) * 4
         } else if (state === "listening") {
-          h = 4 + Math.abs(Math.sin(Date.now() / 180 + i * 0.7)) * 34 * (0.3 + Math.random() * 0.7)
+          // Read actual microphone frequency data from the analyser
+          if (analyserRef.current) {
+            const freqData = new Uint8Array(analyserRef.current.frequencyBinCount)
+            analyserRef.current.getByteFrequencyData(freqData)
+            // Voice sits in the lower half of the spectrum (0–128 of 256 bins).
+            // Map 16 bars evenly across those bins, scale to 3–50px height.
+            const binStep = Math.floor(freqData.length / 2 / bars.length)
+            const binVal = freqData[i * binStep] || 0
+            h = 3 + (binVal / 255) * 47
+          } else {
+            h = 4 + Math.abs(Math.sin(Date.now() / 180 + i * 0.7)) * 20
+          }
         } else if (state === "speaking") {
           h = 4 + Math.abs(Math.sin(Date.now() / 140 + i * 0.5)) * 44 * (0.3 + Math.random() * 0.7)
         } else {

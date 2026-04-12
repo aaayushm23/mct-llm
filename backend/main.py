@@ -111,8 +111,10 @@ async def voice_turn(
 
     history.append({"role": "user", "content": transcript})
 
-    if len(history) > 20:
-        history = history[-20:]
+    # Keep last 10 turns (was 20) — halves the prompt token count, meaningfully
+    # faster LLM inference while retaining enough context for therapeutic continuity
+    if len(history) > 10:
+        history = history[-10:]
 
     # Step 4: LLM — returns (response_text, rag_chunk_ids)
     response_text, rag_chunks = get_llm_response(history, language)
@@ -130,7 +132,7 @@ async def voice_turn(
     if session_id:
         conversation_store[session_id] = history
 
-    # Step 8: log turn — rag_chunks captured and stored
+    # Step 8: log turn
     if session_id:
         log_turn(
             session_id, turn_number, transcript,
@@ -176,8 +178,8 @@ async def chat_websocket(websocket: WebSocket):
                 continue
 
             conversation_history.append({"role": "user", "content": user_message})
-            if len(conversation_history) > 20:
-                conversation_history = conversation_history[-20:]
+            if len(conversation_history) > 10:
+                conversation_history = conversation_history[-10:]
 
             response_text, rag_chunks = get_llm_response(conversation_history, current_language)
             output_check = check_output(response_text)
