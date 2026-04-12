@@ -64,6 +64,10 @@ export default function App() {
   const sessionIdRef = useRef(null)
   const turnCountRef = useRef(0)
   const phaseRef = useRef("assessment")
+  // VAD generation counter — each startVAD() call increments this.
+  // Any checkAudio loop whose captured generation no longer matches exits,
+  // preventing duplicate loops from stacking across turns.
+  const vadGenerationRef = useRef(0)
 
   useEffect(() => { stateRef.current = state }, [state])
   useEffect(() => { turnCountRef.current = turnCount }, [turnCount])
@@ -91,8 +95,8 @@ export default function App() {
           if (analyserRef.current) {
             const freqData = new Uint8Array(analyserRef.current.frequencyBinCount)
             analyserRef.current.getByteFrequencyData(freqData)
-            // Voice sits in the lower half of the spectrum (0–128 of 256 bins).
-            // Map 16 bars evenly across those bins, scale to 3–50px height.
+            // Voice sits in the lower half of the spectrum (0-128 of 256 bins).
+            // Map 16 bars evenly across those bins, scale to 3-50px height.
             const binStep = Math.floor(freqData.length / 2 / bars.length)
             const binVal = freqData[i * binStep] || 0
             h = 3 + (binVal / 255) * 47
@@ -114,6 +118,7 @@ export default function App() {
 
   const stopSession = useCallback(() => {
     vadActiveRef.current = false
+    vadGenerationRef.current++           // invalidate any running checkAudio loop
     clearTimeout(silenceTimerRef.current)
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
       mediaRecorderRef.current.stop()
@@ -180,7 +185,7 @@ export default function App() {
         URL.revokeObjectURL(audioUrl)
         if (vadActiveRef.current) {
           setState("waiting")
-          startVAD()
+          startVAD()   // increments generation — kills any stale loops
         } else {
           setState("idle")
         }
@@ -213,13 +218,19 @@ export default function App() {
   const startVAD = useCallback(() => {
     if (!streamRef.current || !audioContextRef.current) return
 
+    // Capture this loop's generation ID. If startVAD() is called again
+    // before this loop exits, vadGenerationRef.current will have moved on
+    // and every guard below will kill this loop immediately.
+    const myGeneration = ++vadGenerationRef.current
+
     const analyser = analyserRef.current
     const dataArray = new Uint8Array(analyser.frequencyBinCount)
     let speechDetected = false
     let recorder = null
 
     const checkAudio = () => {
-      if (!vadActiveRef.current) return
+      // Guard: stale loop — a newer startVAD() has been called, exit.
+      if (!vadActiveRef.current || vadGenerationRef.current !== myGeneration) return
 
       if (stateRef.current === "speaking" || stateRef.current === "processing") {
         requestAnimationFrame(checkAudio)
@@ -240,6 +251,8 @@ export default function App() {
           if (e.data.size > 0) audioChunksRef.current.push(e.data)
         }
         recorder.onstop = () => {
+          // Guard: only act if this is still the active VAD generation
+          if (vadGenerationRef.current !== myGeneration) return
           const blob = new Blob(audioChunksRef.current, { type: "audio/webm" })
           const speechDuration = Date.now() - (speechStartRef.current || 0)
           if (speechDuration >= MIN_SPEECH_DURATION) {
