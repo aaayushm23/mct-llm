@@ -88,9 +88,9 @@ async def voice_turn(
                 session_id, turn_number, transcript,
                 safety_check["message"], language, phase,
                 is_crisis=True,
-                rag_chunks=[]          # no RAG retrieved for crisis turns
+                rag_chunks=[]
             )
-        crisis_audio = text_to_speech(safety_check["message"])
+        crisis_audio = text_to_speech(safety_check["message"], language=language)
         return Response(
             content=crisis_audio,
             media_type="audio/wav",
@@ -114,7 +114,7 @@ async def voice_turn(
     if len(history) > 20:
         history = history[-20:]
 
-    # Step 4: LLM with full history — now returns (response_text, rag_chunk_ids)
+    # Step 4: LLM — returns (response_text, rag_chunk_ids)
     response_text, rag_chunks = get_llm_response(history, language)
 
     # Step 5: output safety gate
@@ -130,7 +130,7 @@ async def voice_turn(
     if session_id:
         conversation_store[session_id] = history
 
-    # Step 8: log turn — rag_chunks now captured and stored
+    # Step 8: log turn — rag_chunks captured and stored
     if session_id:
         log_turn(
             session_id, turn_number, transcript,
@@ -138,8 +138,8 @@ async def voice_turn(
             rag_chunks=rag_chunks
         )
 
-    # Step 9: TTS gets full tagged text for emotion processing
-    audio_response = text_to_speech(final_response)
+    # Step 9: TTS with language — emotion tags processed inside synthesize.py
+    audio_response = text_to_speech(final_response, language=language)
 
     return Response(
         content=audio_response,
@@ -179,7 +179,6 @@ async def chat_websocket(websocket: WebSocket):
             if len(conversation_history) > 20:
                 conversation_history = conversation_history[-20:]
 
-            # Unpack tuple — rag_chunks available here if needed for future WS logging
             response_text, rag_chunks = get_llm_response(conversation_history, current_language)
             output_check = check_output(response_text)
             final_response = output_check["text"]
