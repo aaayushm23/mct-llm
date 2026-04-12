@@ -12,9 +12,10 @@ from typing import Optional
 
 app = FastAPI(title="MCT-LLM Backend")
 
+# Fix #6: CORS locked to localhost only — no wildcard for user study
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -111,13 +112,12 @@ async def voice_turn(
 
     history.append({"role": "user", "content": transcript})
 
-    # Keep last 10 turns (was 20) — halves the prompt token count, meaningfully
-    # faster LLM inference while retaining enough context for therapeutic continuity
+    # Keep last 10 turns — faster inference, sufficient therapeutic context
     if len(history) > 10:
         history = history[-10:]
 
-    # Step 4: LLM — returns (response_text, rag_chunk_ids)
-    response_text, rag_chunks = get_llm_response(history, language)
+    # Step 4: LLM — fix #7: phase now passed through to system prompt
+    response_text, rag_chunks = get_llm_response(history, language, phase=phase)
 
     # Step 5: output safety gate
     output_check = check_output(response_text)
@@ -160,6 +160,7 @@ async def chat_websocket(websocket: WebSocket):
     await websocket.accept()
     conversation_history = []
     current_language = "en"
+    current_phase = "assessment"
     print("Client connected")
     try:
         while True:
@@ -167,6 +168,7 @@ async def chat_websocket(websocket: WebSocket):
             payload = json.loads(data)
             user_message = payload.get("message", "")
             current_language = payload.get("language", current_language)
+            current_phase = payload.get("phase", current_phase)
 
             safety_check = check_input(user_message, current_language)
             if not safety_check["safe"]:
@@ -181,7 +183,10 @@ async def chat_websocket(websocket: WebSocket):
             if len(conversation_history) > 10:
                 conversation_history = conversation_history[-10:]
 
-            response_text, rag_chunks = get_llm_response(conversation_history, current_language)
+            # Fix #7: phase passed to LLM in WebSocket handler too
+            response_text, rag_chunks = get_llm_response(
+                conversation_history, current_language, phase=current_phase
+            )
             output_check = check_output(response_text)
             final_response = output_check["text"]
             display_response = get_display_text(final_response)

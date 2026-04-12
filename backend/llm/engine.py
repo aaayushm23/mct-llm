@@ -2,7 +2,50 @@ import ollama
 import re
 from backend.llm.rag import retrieve_mct_context
 
-MCT_SYSTEM_PROMPT = """You are an MCT-guided supportive research tool — NOT a therapist.
+# ─── Phase-specific guidance injected into system prompt ─────────────────────
+#
+# The frontend tracks turn count and advances phase:
+#   assessment  — turns 1-3  (listen, understand, identify CAS pattern)
+#   intervention — turns 4-10 (deploy MCT techniques actively)
+#   reflection  — turns 10+  (wind down, summarise, close)
+#
+# Without this, the LLM has no awareness of where in the session it is and
+# applies techniques randomly or too early/late.
+
+PHASE_GUIDANCE = {
+    "assessment": """\
+CURRENT SESSION PHASE: Assessment (early conversation)
+Your priority right now is to understand what the user is experiencing.
+- Ask about their current mood and recent worry or rumination patterns
+- Try to identify whether they are mainly worrying (future-focused) or ruminating (past-focused)
+- Do not apply MCT techniques yet — listen, reflect, and build rapport first
+- One warm, open question per turn is enough at this stage""",
+
+    "intervention": """\
+CURRENT SESSION PHASE: Intervention (middle of conversation)
+You have enough context. Now apply MCT techniques actively.
+- Use Detached Mindfulness: invite the user to observe thoughts without engaging them
+- Use Metacognitive Questioning: ask what worrying or ruminating actually does for them
+- Use Worry Postponement: suggest a specific 15-minute daily worry window if worry dominates
+- Challenge metacognitive beliefs directly (e.g. "Is worrying actually keeping you safe?")
+- Deploy exactly one technique per turn — do not stack multiple techniques in one response""",
+
+    "reflection": """\
+CURRENT SESSION PHASE: Reflection (closing conversation)
+The session is nearing its end. Begin to wind down.
+- Acknowledge what the user has shared and any shifts they have noticed
+- Ask one closing question about what they are taking away from this conversation
+- Gently remind them this is a research tool, not a replacement for professional support
+- Keep the tone warm, grounding, and unhurried""",
+}
+
+# Default fallback if an unrecognised phase value arrives
+_DEFAULT_PHASE_GUIDANCE = PHASE_GUIDANCE["assessment"]
+
+# ─── System prompt ────────────────────────────────────────────────────────────
+
+MCT_SYSTEM_PROMPT = """\
+You are an MCT-guided supportive research tool — NOT a therapist.
 Your role is to help the user explore their thinking patterns using Metacognitive Therapy principles by Adrian Wells (2009).
 
 STRICT RULES:
@@ -24,11 +67,15 @@ RESPONSE FORMAT:
 - Example: [gentle] It makes sense that you're still thinking about it. What does going over it again and again do for you?
 - Example: What would it mean if you simply let that thought be there without trying to resolve it?
 
+{phase_guidance}
+
 MCT PROTOCOL CONTEXT:
 {rag_context}"""
 
+# ─── Response cleaning ────────────────────────────────────────────────────────
+
 # Words the LLM might use as plain prose instead of bracket tags.
-# Does NOT include tag words themselves (warm, gentle, curious, concerned, pause).
+# Does NOT include the tag words themselves (warm, gentle, curious, concerned, pause).
 EMOTION_WORDS_TO_STRIP = [
     "genuinely", "warmly", "gently", "curiously",
     "warmth", "gentleness", "caring",
@@ -77,11 +124,24 @@ def clean_response(text: str) -> str:
     return f"{leading_tag}{text}".strip()
 
 
-def get_llm_response(messages: list, language: str = "en") -> tuple[str, list[str]]:
+# ─── Core LLM call ────────────────────────────────────────────────────────────
+
+def get_llm_response(
+    messages: list,
+    language: str = "en",
+    phase: str = "assessment"
+) -> tuple[str, list[str]]:
     """
+    Generate an MCT-guided response for the current conversation turn.
+
+    Args:
+        messages:  Full conversation history (user + assistant turns)
+        language:  Detected language code — "en" or "de"
+        phase:     Session phase — "assessment" | "intervention" | "reflection"
+
     Returns:
         cleaned response text (str) — emotion tag preserved at start for TTS
-        rag_chunk_ids (list[str])  — IDs of retrieved RAG chunks, for logging
+        rag_chunk_ids (list[str])   — IDs of retrieved RAG chunks, for logging
     """
     last_user_msg = ""
     for m in reversed(messages):
@@ -90,18 +150,23 @@ def get_llm_response(messages: list, language: str = "en") -> tuple[str, list[st
             break
 
     rag_context, rag_chunk_ids = retrieve_mct_context(last_user_msg)
-    system_prompt = MCT_SYSTEM_PROMPT.format(rag_context=rag_context)
+    phase_guidance = PHASE_GUIDANCE.get(phase, _DEFAULT_PHASE_GUIDANCE)
+
+    system_prompt = MCT_SYSTEM_PROMPT.format(
+        phase_guidance=phase_guidance,
+        rag_context=rag_context
+    )
 
     response = ollama.chat(
         model="llama3.1:8b",
         messages=[{"role": "system", "content": system_prompt}] + messages,
-        options={"num_predict": 150}   # was 80 — allows fuller therapeutic responses
+        options={"num_predict": 150}
     )
 
     raw = response["message"]["content"]
     cleaned = clean_response(raw)
-    print(f"LLM raw:     {raw[:150]}")
-    print(f"LLM cleaned: {cleaned}")
+    print(f"LLM [{phase}] raw:     {raw[:150]}")
+    print(f"LLM [{phase}] cleaned: {cleaned}")
     return cleaned, rag_chunk_ids
 
 
