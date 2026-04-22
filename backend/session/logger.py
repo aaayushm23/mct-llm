@@ -10,16 +10,22 @@ def init_db():
     SQLModel.metadata.create_all(engine)
     print("Database ready!")
 
-def create_session(participant_code: str = None) -> str:
+def create_session(participant_code: str = None, locked_language: str = None) -> str:
     session_id = str(uuid.uuid4())
     with DBSession(engine) as db:
         session = Session(
             session_id=session_id,
-            participant_code=participant_code
+            participant_code=participant_code,
+            locked_language=locked_language
         )
         db.add(session)
         db.commit()
     return session_id
+
+def get_locked_language(session_id: str) -> str | None:
+    with DBSession(engine) as db:
+        session = db.exec(select(Session).where(Session.session_id == session_id)).first()
+        return session.locked_language if session else None
 
 def log_turn(
     session_id: str,
@@ -44,7 +50,6 @@ def log_turn(
         )
         db.add(turn)
 
-        # Update session stats
         session = db.exec(select(Session).where(Session.session_id == session_id)).first()
         if session:
             session.total_turns = turn_number
@@ -63,6 +68,14 @@ def end_session(session_id: str):
             db.add(session)
             db.commit()
 
+def save_session_notes(session_id: str, notes: str):
+    with DBSession(engine) as db:
+        session = db.exec(select(Session).where(Session.session_id == session_id)).first()
+        if session:
+            session.notes_text = notes
+            db.add(session)
+            db.commit()
+
 def get_session_turns(session_id: str) -> list:
     with DBSession(engine) as db:
         turns = db.exec(
@@ -71,3 +84,8 @@ def get_session_turns(session_id: str) -> list:
             .order_by(SessionTurn.turn_number)
         ).all()
         return [t.model_dump() for t in turns]
+
+def get_session_meta(session_id: str) -> dict | None:
+    with DBSession(engine) as db:
+        session = db.exec(select(Session).where(Session.session_id == session_id)).first()
+        return session.model_dump() if session else None

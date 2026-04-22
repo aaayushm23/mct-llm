@@ -20,7 +20,9 @@ class Session(SQLModel, table=True):
     session_id: str = Field(index=True, unique=True)
     started_at: datetime = Field(default_factory=datetime.utcnow)
     ended_at: Optional[datetime] = None
-    participant_code: Optional[str] = None  # anonymized ID for study
+    participant_code: Optional[str] = None
     total_turns: int = Field(default=0)
     language: str = Field(default="en")
     had_crisis: bool = Field(default=False)
+    notes_text: Optional[str] = None          # post-session user reflection (feature P)
+    locked_language: Optional[str] = None     # user-selected language lock (feature O)

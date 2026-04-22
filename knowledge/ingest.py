@@ -1,27 +1,42 @@
+"""
+Ingest MCT protocol markdown files into ChromaDB.
+
+Run once (or re-run to refresh):
+  cd /path/to/mct-llm && python knowledge/ingest.py
+
+Uses all-mpnet-base-v2 embeddings (768-dim) — must match backend/llm/rag.py.
+"""
 import chromadb
 from chromadb.utils import embedding_functions
 import os
 import glob
 
-# Setup ChromaDB
-client = chromadb.PersistentClient(path="./knowledge/chroma_db")
+CHROMA_PATH = os.getenv("CHROMA_PATH", "./knowledge/chroma_db")
+PROTOCOLS_GLOB = "knowledge/mct_protocols/*.md"
 
-# Use sentence-transformers for embeddings
+client = chromadb.PersistentClient(path=CHROMA_PATH)
+
 embedding_fn = embedding_functions.SentenceTransformerEmbeddingFunction(
-    model_name="all-MiniLM-L6-v2"
+    model_name="all-mpnet-base-v2"
 )
 
-# Create or get collection
+# Delete existing collection so model change takes effect cleanly
+try:
+    client.delete_collection("mct_knowledge")
+    print("Deleted existing mct_knowledge collection (re-ingesting with mpnet embeddings)")
+except Exception:
+    pass
+
 collection = client.get_or_create_collection(
     name="mct_knowledge",
     embedding_function=embedding_fn
 )
 
+
 def ingest_markdown_file(filepath: str):
-    with open(filepath, "r") as f:
+    with open(filepath, "r", encoding="utf-8") as f:
         content = f.read()
-    
-    # Split by ## headings into chunks
+
     chunks = []
     current_chunk = ""
     for line in content.split("\n"):
@@ -32,22 +47,26 @@ def ingest_markdown_file(filepath: str):
             current_chunk += line + "\n"
     if current_chunk:
         chunks.append(current_chunk.strip())
-    
-    # Add to ChromaDB
+
     filename = os.path.basename(filepath)
+    ingested = 0
     for i, chunk in enumerate(chunks):
-        if len(chunk) > 50:  # skip tiny chunks
+        if len(chunk) > 50:
             collection.upsert(
                 documents=[chunk],
                 ids=[f"{filename}_{i}"],
                 metadatas=[{"source": filename, "chunk": i}]
             )
-            print(f"  Ingested chunk {i}: {chunk[:60]}...")
+            ingested += 1
+            print(f"  [{filename}] chunk {i}: {chunk[:60]}...")
+    return ingested
 
-# Ingest all markdown files
-print("Ingesting MCT knowledge base...")
-for filepath in glob.glob("knowledge/mct_protocols/*.md"):
+
+print("Ingesting MCT knowledge base (all-mpnet-base-v2)...")
+total = 0
+for filepath in sorted(glob.glob(PROTOCOLS_GLOB)):
     print(f"\nProcessing {filepath}...")
-    ingest_markdown_file(filepath)
+    total += ingest_markdown_file(filepath)
 
-print(f"\nDone! Total documents: {collection.count()}")
+print(f"\nDone! Total chunks ingested: {total}")
+print(f"Collection count: {collection.count()}")
