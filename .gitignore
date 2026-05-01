@@ -1,1 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+.venv/
+venv/
+env/
+
+
+
+.claude/worktrees/
+.env
+.env.*
+!.env.example
+*.wav
+*.webm
+
+
+
+# OS/editor junk
+.DS_Store
+.vscode/
+.idea/
+
+# Node / frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+
+# Runtime files
 mct_sessions.db
+data/
+*.log
+
+# Audio test/output files
+*.wav
+*.webm
+emotion_test_*.wav
+
+# Chroma runtime DB
+knowledge/chroma_db/
+
+# Optional: keep active Piper voices committed for now.
+# Later, when we add a voice download script or Git LFS, uncomment these:
+# backend/tts/voices/*.onnx
+# backend/tts/voices/*.onnx.jsonrequirements.lock.txt
+requirements.lock.txt

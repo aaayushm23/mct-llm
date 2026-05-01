@@ -1,9 +1,12 @@
-from sqlmodel import SQLModel, Session as DBSession, create_engine, select
-from backend.session.models import SessionTurn, Session
-from datetime import datetime
+import os
 import uuid
+from datetime import datetime
 
-DATABASE_URL = "sqlite:///./mct_sessions.db"
+from sqlmodel import SQLModel, Session as DBSession, create_engine, select
+
+from backend.session.models import SessionTurn, Session
+
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./mct_sessions.db")
 engine = create_engine(DATABASE_URL, echo=False)
 
 def init_db():

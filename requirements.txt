@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+python-multipart
+
+sqlmodel
+
+ollama
+
+faster-whisper
+
+piper-tts
+
+chromadb
+sentence-transformers

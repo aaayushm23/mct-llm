@@ -7,7 +7,7 @@ from backend.tts.synthesize import text_to_speech
 from backend.safety.input_gate import check_input
 from backend.safety.output_gate import check_output
 from backend.session.logger import init_db, create_session, log_turn, end_session, get_session_turns
-import json, urllib.parse
+import json, urllib.parse, os
 from typing import Optional
 
 app = FastAPI(title="MCT-LLM Backend")
@@ -29,6 +29,19 @@ def on_startup():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/config")
+def get_config():
+    return {
+        "assessment_turns": int(os.getenv("ASSESSMENT_TURNS", "3")),
+        "intervention_turns": int(os.getenv("INTERVENTION_TURNS", "10")),
+        "critic_enabled": os.getenv("MCT_ENABLE_CRITIC", "true").lower() == "true",
+        "llm_model": os.getenv("LLM_MODEL", "llama3.1:8b"),
+        "stt_model": os.getenv("STT_MODEL", "medium"),
+        "ollama_host": os.getenv("OLLAMA_HOST", "http://localhost:11434"),
+        "chroma_path": os.getenv("CHROMA_PATH", "./knowledge/chroma_db"),
+    }
 
 @app.post("/session/start")
 def start_session(
