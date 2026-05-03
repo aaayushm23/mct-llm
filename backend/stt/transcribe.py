@@ -1,8 +1,10 @@
 from faster_whisper import WhisperModel
 import io
 
+from backend.config import settings
+
 print("Loading Whisper model...")
-whisper_model = WhisperModel("small", device="cpu", compute_type="int8")
+whisper_model = WhisperModel(settings.stt_model, device="cpu", compute_type="int8")
 print("Whisper ready!")
 
 def transcribe_audio(audio_bytes: bytes) -> dict:

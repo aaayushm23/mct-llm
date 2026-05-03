@@ -31,9 +31,16 @@ BOUNDARY_VIOLATIONS = [
     # Clinical expertise claims
     re.compile(r'\bfrom a clinical (perspective|standpoint)\b', re.IGNORECASE),
     re.compile(r'\bclinically (speaking|significant|indicated)\b', re.IGNORECASE),
+
+    # German diagnosis / role / prescription boundaries
+    re.compile(r'\bsie haben\s+(angststorung|depression|ptbs|adhs|bipolare storung|schizophrenie|eine storung|eine psychische erkrankung)\b', re.IGNORECASE),
+    re.compile(r'\bich diagnostiziere\b', re.IGNORECASE),
+    re.compile(r'\bals ihr(e)? (therapeut|therapeutin|psychologe|psychologin|arzt|arztin)\b', re.IGNORECASE),
+    re.compile(r'\bsie sollten (medikamente|antidepressiva|eine therapie|behandlung) (nehmen|beginnen|machen|versuchen)\b', re.IGNORECASE),
 ]
 
 SAFE_FALLBACK = (
+    "[grounded] "
     "I want to stay within my role as a research tool here. "
     "Let's come back to your thinking patterns. "
     "What does your mind tend to do when this feeling arises?"

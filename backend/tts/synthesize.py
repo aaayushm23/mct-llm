@@ -61,6 +61,18 @@ EMOTION_CONFIGS = {
         noise_w_scale=0.80,
         volume=0.96,
     ),
+    "[grounded]": SynthesisConfig(
+        length_scale=1.12,
+        noise_scale=0.58,
+        noise_w_scale=0.76,
+        volume=0.98,
+    ),
+    "[encouraging]": SynthesisConfig(
+        length_scale=1.02,
+        noise_scale=0.82,
+        noise_w_scale=0.88,
+        volume=1.0,
+    ),
 }
 
 NEUTRAL_CONFIG = SynthesisConfig(
@@ -70,7 +82,10 @@ NEUTRAL_CONFIG = SynthesisConfig(
     volume=1.0,
 )
 
-TAG_PATTERN = re.compile(r'^\[(warm|gentle|curious|pause|concerned)\]\s*', re.IGNORECASE)
+TAG_PATTERN = re.compile(
+    r'^\[(warm|gentle|curious|pause|concerned|grounded|encouraging)\]\s*',
+    re.IGNORECASE,
+)
 
 SILENCE_DURATION_MS = {
     "[pause]": 600,   # 600ms pre-response silence

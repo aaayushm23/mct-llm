@@ -13,7 +13,7 @@ services:
     container_name: mct_ollama_pull
     depends_on:
       - ollama
-    entrypoint: [ "ollama", "pull", "llama3.1:8b" ]
+    entrypoint: [ "sh", "-c", "ollama pull ${LLM_MODEL:-qwen3:8b}" ]
     environment:
       - OLLAMA_HOST=http://ollama:11434
     restart: "no"
@@ -30,12 +30,13 @@ services:
       - ollama-pull
     environment:
       - OLLAMA_HOST=http://ollama:11434
-      - LLM_MODEL=${LLM_MODEL:-llama3.1:8b}
-      - STT_MODEL=${STT_MODEL:-medium}
+      - LLM_MODEL=${LLM_MODEL:-qwen3:8b}
+      - STT_MODEL=${STT_MODEL:-small}
       - MCT_ENABLE_CRITIC=${MCT_ENABLE_CRITIC:-true}
-      - ASSESSMENT_TURNS=${ASSESSMENT_TURNS:-3}
-      - INTERVENTION_TURNS=${INTERVENTION_TURNS:-10}
+      - ASSESSMENT_TURNS=${ASSESSMENT_TURNS:-4}
+      - INTERVENTION_TURNS=${INTERVENTION_TURNS:-12}
       - CHROMA_PATH=/app/knowledge/chroma_db
+      - EMBEDDING_MODEL=all-MiniLM-L6-v2
       - DATABASE_URL=sqlite:////app/data/mct_sessions.db
     volumes:
       - ./data:/app/data

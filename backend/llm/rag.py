@@ -1,10 +1,13 @@
 import chromadb
 from chromadb.utils import embedding_functions
 
-client = chromadb.PersistentClient(path="./knowledge/chroma_db")
+from backend.config import settings
+
+client = chromadb.PersistentClient(path=settings.chroma_path)
 
 embedding_fn = embedding_functions.SentenceTransformerEmbeddingFunction(
-    model_name="all-MiniLM-L6-v2"
+    model_name=settings.embedding_model,
+    local_files_only=settings.local_only,
 )
 
 collection = client.get_or_create_collection(
@@ -18,12 +21,16 @@ def retrieve_mct_context(query: str, n_results: int = 2) -> tuple[str, list[str]
         context: str  — joined chunks for injection into system prompt
         chunks:  list[str] — raw individual chunks for logging
     """
+    if not query.strip() or collection.count() == 0:
+        return "", []
+
+    safe_n_results = min(n_results, collection.count())
     results = collection.query(
         query_texts=[query],
-        n_results=n_results
+        n_results=safe_n_results
     )
-    chunks = results["documents"][0]
-    ids = results["ids"][0]
+    chunks = results.get("documents", [[]])[0] or []
+    ids = results.get("ids", [[]])[0] or []
     context = "\n\n---\n\n".join(chunks)
     print(f"RAG retrieved {len(chunks)} chunks {ids} for: '{query[:50]}'")
     return context, ids

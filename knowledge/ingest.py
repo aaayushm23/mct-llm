@@ -2,13 +2,19 @@ import chromadb
 from chromadb.utils import embedding_functions
 import os
 import glob
+import sys
+
+sys.path.append(os.getcwd())
+
+from backend.config import settings
 
 # Setup ChromaDB
-client = chromadb.PersistentClient(path="./knowledge/chroma_db")
+client = chromadb.PersistentClient(path=settings.chroma_path)
 
 # Use sentence-transformers for embeddings
 embedding_fn = embedding_functions.SentenceTransformerEmbeddingFunction(
-    model_name="all-MiniLM-L6-v2"
+    model_name=settings.embedding_model,
+    local_files_only=settings.local_only,
 )
 
 # Create or get collection
@@ -18,7 +24,7 @@ collection = client.get_or_create_collection(
 )
 
 def ingest_markdown_file(filepath: str):
-    with open(filepath, "r") as f:
+    with open(filepath, "r", encoding="utf-8") as f:
         content = f.read()
     
     # Split by ## headings into chunks

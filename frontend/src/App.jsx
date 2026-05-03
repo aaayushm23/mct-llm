@@ -62,8 +62,9 @@ export default function App() {
   const vadActiveRef = useRef(false)
   const stateRef = useRef("idle")
   const sessionIdRef = useRef(null)
+  const lastSessionIdRef = useRef(null)
   const turnCountRef = useRef(0)
-  const phaseRef = useRef("assessment")
+  const startVADRef = useRef(null)
   // VAD generation counter — each startVAD() call increments this.
   // Any checkAudio loop whose captured generation no longer matches exits,
   // preventing duplicate loops from stacking across turns.
@@ -71,15 +72,8 @@ export default function App() {
 
   useEffect(() => { stateRef.current = state }, [state])
   useEffect(() => { turnCountRef.current = turnCount }, [turnCount])
-  useEffect(() => { phaseRef.current = phase }, [phase])
 
   const t = i18n[lang]
-
-  useEffect(() => {
-    if (turnCount >= 10) setPhase("reflection")
-    else if (turnCount >= 3) setPhase("intervention")
-    else if (turnCount >= 1) setPhase("assessment")
-  }, [turnCount])
 
   useEffect(() => {
     const bars = barsRef.current
@@ -135,12 +129,14 @@ export default function App() {
     setState("idle")
     setTranscript("")
     setResponse("")
+    setPhase("assessment")
+    setTurnCount(0)
   }, [])
 
   const sendAudio = useCallback(async (blob) => {
     if (blob.size < 5000) {
       setState("waiting")
-      startVAD()
+      startVADRef.current?.()
       return
     }
     setState("processing")
@@ -150,7 +146,6 @@ export default function App() {
       if (sessionIdRef.current) {
         formData.append("session_id", sessionIdRef.current)
         formData.append("turn_number", String(turnCountRef.current + 1))
-        formData.append("phase", phaseRef.current)
       }
 
       const res = await axios.post(`${BACKEND}/voice-turn`, formData, {
@@ -160,7 +155,7 @@ export default function App() {
 
       if (res.headers["x-empty"] === "true") {
         setState("waiting")
-        startVAD()
+        startVADRef.current?.()
         return
       }
 
@@ -168,12 +163,15 @@ export default function App() {
       const transcriptText = decodeURIComponent(res.headers["x-transcript"] || "")
       const responseText = decodeURIComponent(res.headers["x-response"] || "")
       const crisis = res.headers["x-crisis"] === "true"
+      const serverPhase = res.headers["x-phase"] || "assessment"
+      const serverTurn = Number(res.headers["x-turn-number"] || turnCountRef.current + 1)
 
       setLang(detectedLang === "de" ? "de" : "en")
       setTranscript(transcriptText)
       setResponse(responseText)
       setIsCrisis(crisis)
-      setTurnCount(p => p + 1)
+      setPhase(serverPhase)
+      setTurnCount(Number.isFinite(serverTurn) ? serverTurn : turnCountRef.current + 1)
 
       setState("speaking")
       const audioBlob = new Blob([res.data], { type: "audio/wav" })
@@ -185,7 +183,7 @@ export default function App() {
         URL.revokeObjectURL(audioUrl)
         if (vadActiveRef.current) {
           setState("waiting")
-          startVAD()   // increments generation — kills any stale loops
+          startVADRef.current?.()   // increments generation — kills any stale loops
         } else {
           setState("idle")
         }
@@ -208,7 +206,7 @@ export default function App() {
       console.error("Pipeline error:", err)
       if (vadActiveRef.current) {
         setState("waiting")
-        startVAD()
+        startVADRef.current?.()
       } else {
         setState("idle")
       }
@@ -259,7 +257,7 @@ export default function App() {
             sendAudio(blob)
           } else {
             setState("waiting")
-            startVAD()
+            startVADRef.current?.()
           }
         }
         recorder.start()
@@ -290,9 +288,14 @@ export default function App() {
     requestAnimationFrame(checkAudio)
   }, [sendAudio])
 
+  useEffect(() => {
+    startVADRef.current = startVAD
+  }, [startVAD])
+
   const activateSession = async () => {
     if (active) {
       if (sessionIdRef.current) {
+        lastSessionIdRef.current = sessionIdRef.current
         await axios.post(`${BACKEND}/session/${sessionIdRef.current}/end`)
         sessionIdRef.current = null
       }
@@ -303,6 +306,7 @@ export default function App() {
     try {
       const res = await axios.post(`${BACKEND}/session/start`)
       sessionIdRef.current = res.data.session_id
+      lastSessionIdRef.current = res.data.session_id
       console.log("Session started:", sessionIdRef.current)
 
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
@@ -321,6 +325,9 @@ export default function App() {
       vadActiveRef.current = true
       setActive(true)
       setState("waiting")
+      setPhase(res.data.phase || "assessment")
+      setTurnCount(0)
+      setIsCrisis(false)
       startVAD()
 
     } catch (err) {
