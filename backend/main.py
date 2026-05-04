@@ -1,5 +1,6 @@
 from typing import Any, Optional
 import json
+import time
 import urllib.parse
 
 from fastapi import FastAPI, File, Form, UploadFile, WebSocket, WebSocketDisconnect
@@ -114,6 +115,10 @@ def latest_language(turns: list[dict[str, Any]]) -> str:
     return "en"
 
 
+def elapsed_ms(started_at: float) -> str:
+    return str(int((time.perf_counter() - started_at) * 1000))
+
+
 @app.on_event("startup")
 def on_startup():
     init_db()
@@ -132,12 +137,23 @@ def get_config():
         "critic_enabled": settings.critic_enabled,
         "llm_model": settings.llm_model,
         "stt_model": settings.stt_model,
+        "stt_beam_size": settings.stt_beam_size,
         "ollama_host": settings.ollama_host,
         "chroma_path": settings.chroma_path,
         "embedding_model": settings.embedding_model,
+        "rag_results": settings.rag_results,
+        "fast_turn_mode": settings.fast_turn_mode,
+        "llm_num_ctx": settings.llm_num_ctx,
+        "llm_num_predict": settings.llm_num_predict,
+        "llm_fast_num_predict": settings.llm_fast_num_predict,
+        "llm_context_turns": settings.llm_context_turns,
         "local_only": settings.local_only,
         "phase_owner": "backend_mct_engine",
-        "brain_mode": "structured_mct_reasoner",
+        "brain_mode": (
+            "fast_local_mct_reasoner"
+            if settings.fast_turn_mode
+            else "structured_mct_reasoner"
+        ),
         "voice_tones": [
             "warm",
             "gentle",
@@ -147,6 +163,29 @@ def get_config():
             "encouraging",
         ],
         "reporting": "foundation_enabled",
+    }
+
+
+def build_report_payload(session_id: str) -> dict[str, Any]:
+    turns = get_session_turns(session_id)
+    turn_analysis = get_turn_analysis(session_id)
+    session_state = get_or_create_session_state(session_id)
+    language = latest_language(turns)
+
+    report_markdown = generate_mct_session_report(
+        session_id=session_id,
+        turns=turns,
+        session_state=session_state,
+        turn_analysis=turn_analysis,
+        language=language,
+    )
+
+    return {
+        "session_id": session_id,
+        "report_type": "mct_clinician_handoff",
+        "report_markdown": report_markdown,
+        "session_state": session_state,
+        "turn_analysis": turn_analysis,
     }
 
 
@@ -196,25 +235,21 @@ def export_session(session_id: str):
 
 @app.get("/session/{session_id}/report")
 def report_session(session_id: str):
-    turns = get_session_turns(session_id)
-    turn_analysis = get_turn_analysis(session_id)
-    session_state = get_or_create_session_state(session_id)
-    language = latest_language(turns)
+    return build_report_payload(session_id)
 
-    report_markdown = generate_mct_session_report(
-        session_id=session_id,
-        turns=turns,
-        session_state=session_state,
-        turn_analysis=turn_analysis,
-        language=language,
+
+@app.get("/session/{session_id}/report.md")
+def report_session_markdown(session_id: str):
+    payload = build_report_payload(session_id)
+    return Response(
+        content=payload["report_markdown"],
+        media_type="text/markdown; charset=utf-8",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="mct-clinician-handoff-{session_id}.md"'
+            )
+        },
     )
-
-    return {
-        "session_id": session_id,
-        "report_markdown": report_markdown,
-        "session_state": session_state,
-        "turn_analysis": turn_analysis,
-    }
 
 
 @app.post("/voice-turn")
@@ -226,8 +261,11 @@ async def voice_turn(
 ):
     del phase
 
+    total_started = time.perf_counter()
     audio_bytes = await audio.read()
+    stt_started = time.perf_counter()
     result = transcribe_audio(audio_bytes)
+    stt_ms = elapsed_ms(stt_started)
     transcript = result["text"]
     language = result["language"]
     client_turn_number = int(turn_number or 1)
@@ -245,6 +283,10 @@ async def voice_turn(
                 "X-Empty": "true",
                 "X-Phase": fallback_phase,
                 "X-Turn-Number": str(client_turn_number),
+                "X-Latency-STT-Ms": stt_ms,
+                "X-Latency-Brain-Ms": "0",
+                "X-Latency-TTS-Ms": "0",
+                "X-Latency-Total-Ms": elapsed_ms(total_started),
             },
         )
 
@@ -298,7 +340,9 @@ async def voice_turn(
                 assistant_response=safety_check["message"],
             )
 
+        tts_started = time.perf_counter()
         crisis_audio = text_to_speech(safety_check["message"], language=language)
+        tts_ms = elapsed_ms(tts_started)
         return Response(
             content=crisis_audio,
             media_type="audio/wav",
@@ -314,6 +358,10 @@ async def voice_turn(
                 "X-Technique": "none",
                 "X-MCT-Move": "safety_redirect",
                 "X-Voice-Tone": "concerned",
+                "X-Latency-STT-Ms": stt_ms,
+                "X-Latency-Brain-Ms": "0",
+                "X-Latency-TTS-Ms": tts_ms,
+                "X-Latency-Total-Ms": elapsed_ms(total_started),
             },
         )
 
@@ -321,6 +369,7 @@ async def voice_turn(
     history.append({"role": "user", "content": transcript})
     history = history[-12:]
 
+    brain_started = time.perf_counter()
     brain_result = run_mct_brain(
         messages=history,
         language=language,
@@ -328,6 +377,7 @@ async def voice_turn(
         turn_number=backend_turn_number,
         session_state=previous_state,
     )
+    brain_ms = elapsed_ms(brain_started)
 
     response_text = brain_result["response_text"]
     rag_chunks = brain_result["rag_chunks"]
@@ -363,7 +413,9 @@ async def voice_turn(
             assistant_response=display_response,
         )
 
+    tts_started = time.perf_counter()
     audio_response = text_to_speech(final_response, language=language)
+    tts_ms = elapsed_ms(tts_started)
     return Response(
         content=audio_response,
         media_type="audio/wav",
@@ -380,6 +432,10 @@ async def voice_turn(
             "X-Dominant-Process": analysis.get("dominant_process", "unknown"),
             "X-MCT-Move": analysis.get("mct_move", "process_reflection"),
             "X-Voice-Tone": analysis.get("voice_tone", "warm"),
+            "X-Latency-STT-Ms": stt_ms,
+            "X-Latency-Brain-Ms": brain_ms,
+            "X-Latency-TTS-Ms": tts_ms,
+            "X-Latency-Total-Ms": elapsed_ms(total_started),
         },
     )
 

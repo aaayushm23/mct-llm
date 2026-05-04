@@ -106,11 +106,21 @@ VALID_TECHNIQUE_RESPONSES = {
     "not_applicable",
 }
 
+VALID_FORMULATION_STATUSES = {
+    "unformulated",
+    "provisional",
+    "accepted",
+    "corrected",
+    "rejected",
+}
+
 
 DEFAULT_SESSION_STATE = {
     "phase": "assessment",
     "turn_number": 0,
     "presenting_concern": "",
+    "current_focus": "",
+    "formulation_status": "unformulated",
     "dominant_process": "unknown",
     "secondary_processes": [],
     "cas_patterns": [],
@@ -219,6 +229,12 @@ def normalize_analysis(analysis: dict[str, Any], fallback_phase: str) -> dict[st
         ),
         "attention_pattern": str(analysis.get("attention_pattern") or "").strip(),
         "presenting_concern": str(analysis.get("presenting_concern") or "").strip(),
+        "current_focus": str(analysis.get("current_focus") or "").strip()[:140],
+        "formulation_status": clamp_choice(
+            analysis.get("formulation_status"),
+            VALID_FORMULATION_STATUSES,
+            "provisional",
+        ),
         "user_emotion": clamp_choice(
             analysis.get("user_emotion"), VALID_USER_EMOTIONS, "unknown"
         ),
@@ -336,29 +352,48 @@ def update_session_state(
     if analysis["presenting_concern"] and not state.get("presenting_concern"):
         state["presenting_concern"] = analysis["presenting_concern"]
 
-    if analysis["dominant_process"] != "unknown":
+    if analysis["dominant_process"] != "unknown" or analysis["formulation_status"] == "rejected":
         state["dominant_process"] = analysis["dominant_process"]
+
+    if analysis["current_focus"]:
+        state["current_focus"] = analysis["current_focus"]
+    state["formulation_status"] = analysis["formulation_status"]
 
     state["secondary_processes"] = dedupe_keep_order(
         state.get("secondary_processes", []) + analysis["secondary_processes"]
     )
-    state["cas_patterns"] = dedupe_keep_order(
-        state.get("cas_patterns", []) + analysis["cas_patterns"]
+    replace_formulation = (
+        analysis["formulation_status"] in {"corrected", "rejected"}
+        and bool(analysis["current_focus"])
     )
-    state["triggers"] = dedupe_keep_order(
-        state.get("triggers", []) + analysis["triggers"]
-    )
-    state["positive_metacognitive_beliefs"] = dedupe_keep_order(
-        state.get("positive_metacognitive_beliefs", [])
-        + analysis["positive_metacognitive_beliefs"]
-    )
-    state["negative_metacognitive_beliefs"] = dedupe_keep_order(
-        state.get("negative_metacognitive_beliefs", [])
-        + analysis["negative_metacognitive_beliefs"]
-    )
-    state["coping_behaviours"] = dedupe_keep_order(
-        state.get("coping_behaviours", []) + analysis["coping_behaviours"]
-    )
+    if replace_formulation:
+        state["cas_patterns"] = dedupe_keep_order(analysis["cas_patterns"])
+        state["triggers"] = dedupe_keep_order(analysis["triggers"])
+        state["positive_metacognitive_beliefs"] = dedupe_keep_order(
+            analysis["positive_metacognitive_beliefs"]
+        )
+        state["negative_metacognitive_beliefs"] = dedupe_keep_order(
+            analysis["negative_metacognitive_beliefs"]
+        )
+        state["coping_behaviours"] = dedupe_keep_order(analysis["coping_behaviours"])
+    else:
+        state["cas_patterns"] = dedupe_keep_order(
+            state.get("cas_patterns", []) + analysis["cas_patterns"]
+        )
+        state["triggers"] = dedupe_keep_order(
+            state.get("triggers", []) + analysis["triggers"]
+        )
+        state["positive_metacognitive_beliefs"] = dedupe_keep_order(
+            state.get("positive_metacognitive_beliefs", [])
+            + analysis["positive_metacognitive_beliefs"]
+        )
+        state["negative_metacognitive_beliefs"] = dedupe_keep_order(
+            state.get("negative_metacognitive_beliefs", [])
+            + analysis["negative_metacognitive_beliefs"]
+        )
+        state["coping_behaviours"] = dedupe_keep_order(
+            state.get("coping_behaviours", []) + analysis["coping_behaviours"]
+        )
 
     if analysis["attention_pattern"]:
         state["attention_pattern"] = analysis["attention_pattern"]

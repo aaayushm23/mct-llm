@@ -98,12 +98,61 @@ class MCTCoreTests(unittest.TestCase):
         text = enforce_spoken_contract(
             text,
             language="en",
-            mct_move="process_reflection",
+            mct_move="cas_mapping",
             risk_level="none",
         )
 
         self.assertEqual(text.count("?"), 1)
         self.assertTrue(text.startswith("[gentle]"))
+
+    def test_response_contract_simplifies_compound_question(self):
+        text = clean_response(
+            "I hear the checking loop. What happens when the thought appears and how does it pull your attention?",
+            voice_tone="curious",
+            language="en",
+        )
+        text = enforce_spoken_contract(
+            text,
+            language="en",
+            mct_move="cas_mapping",
+            risk_level="none",
+        )
+
+        self.assertEqual(text.count("?"), 1)
+        self.assertIn("What happens when the thought appears?", text)
+        self.assertNotIn("how does it pull", text)
+
+    def test_process_reflection_does_not_force_question(self):
+        text = clean_response(
+            "That sounds like the mind is working hard. What happens next?",
+            voice_tone="warm",
+            language="en",
+        )
+        text = enforce_spoken_contract(
+            text,
+            language="en",
+            mct_move="process_reflection",
+            risk_level="none",
+        )
+
+        self.assertEqual(text.count("?"), 0)
+        self.assertIn("working hard", text)
+
+    def test_response_contract_allows_technique_without_question(self):
+        text = clean_response(
+            "Notice that thought as a mental event and leave it unanswered. Are you willing to try that?",
+            voice_tone="grounded",
+            language="en",
+        )
+        text = enforce_spoken_contract(
+            text,
+            language="en",
+            mct_move="detached_mindfulness",
+            risk_level="none",
+        )
+
+        self.assertEqual(text.count("?"), 0)
+        self.assertIn("mental event", text)
 
     def test_display_text_strips_tone_tags(self):
         self.assertEqual(

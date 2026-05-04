@@ -15,7 +15,7 @@ collection = client.get_or_create_collection(
     embedding_function=embedding_fn
 )
 
-def retrieve_mct_context(query: str, n_results: int = 2) -> tuple[str, list[str]]:
+def retrieve_mct_context(query: str, n_results: int | None = None) -> tuple[str, list[str]]:
     """
     Returns:
         context: str  — joined chunks for injection into system prompt
@@ -24,6 +24,7 @@ def retrieve_mct_context(query: str, n_results: int = 2) -> tuple[str, list[str]
     if not query.strip() or collection.count() == 0:
         return "", []
 
+    n_results = n_results or settings.rag_results
     safe_n_results = min(n_results, collection.count())
     results = collection.query(
         query_texts=[query],
@@ -31,6 +32,6 @@ def retrieve_mct_context(query: str, n_results: int = 2) -> tuple[str, list[str]
     )
     chunks = results.get("documents", [[]])[0] or []
     ids = results.get("ids", [[]])[0] or []
-    context = "\n\n---\n\n".join(chunks)
+    context = "\n\n---\n\n".join(chunk[:900] for chunk in chunks)
     print(f"RAG retrieved {len(chunks)} chunks {ids} for: '{query[:50]}'")
     return context, ids

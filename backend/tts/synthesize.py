@@ -31,19 +31,19 @@ print(f"Piper EN voice loaded | sample rate: {voice_en.config.sample_rate}")
 
 EMOTION_CONFIGS = {
     "[warm]": SynthesisConfig(
-        length_scale=1.08,   # slightly slower — unhurried, present
+        length_scale=0.98,   # present, but responsive enough for conversation
         noise_scale=0.78,    # more expressive than neutral
         noise_w_scale=0.85,  # natural rhythm variation
         volume=1.0,
     ),
     "[gentle]": SynthesisConfig(
-        length_scale=1.15,   # slower — careful, soft delivery
+        length_scale=1.06,   # careful, soft delivery without dragging
         noise_scale=0.60,    # smoother, less jagged
         noise_w_scale=0.75,
         volume=0.92,         # slightly softer
     ),
     "[curious]": SynthesisConfig(
-        length_scale=0.92,   # bit faster — engaged, leaning in
+        length_scale=0.88,   # bit faster — engaged, leaning in
         noise_scale=0.88,    # more variable pitch — questioning quality
         noise_w_scale=0.90,
         volume=1.0,
@@ -56,19 +56,19 @@ EMOTION_CONFIGS = {
         # silence is prepended separately — see text_to_speech()
     ),
     "[concerned]": SynthesisConfig(
-        length_scale=1.10,   # measured, serious
+        length_scale=1.04,   # measured, serious
         noise_scale=0.65,    # controlled, less flippant
         noise_w_scale=0.80,
         volume=0.96,
     ),
     "[grounded]": SynthesisConfig(
-        length_scale=1.12,
+        length_scale=1.04,
         noise_scale=0.58,
         noise_w_scale=0.76,
         volume=0.98,
     ),
     "[encouraging]": SynthesisConfig(
-        length_scale=1.02,
+        length_scale=0.96,
         noise_scale=0.82,
         noise_w_scale=0.88,
         volume=1.0,
