@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react"
 import axios from "axios"
 
-const BACKEND = import.meta.env.VITE_BACKEND_URL || "http://localhost:8000"
+const BACKEND = import.meta.env.VITE_BACKEND_URL || (import.meta.env.DEV ? "http://localhost:8000" : window.location.origin)
 
 const i18n = {
   en: {

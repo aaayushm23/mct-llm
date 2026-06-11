@@ -51,6 +51,7 @@ services:
       - MCT_FAST_TURN_MODE=${MCT_FAST_TURN_MODE:-true}
       - ASSESSMENT_TURNS=${ASSESSMENT_TURNS:-4}
       - INTERVENTION_TURNS=${INTERVENTION_TURNS:-12}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
       - CHROMA_PATH=/app/knowledge/chroma_db
       - EMBEDDING_MODEL=all-MiniLM-L6-v2
       - RAG_RESULTS=${RAG_RESULTS:-1}

@@ -15,6 +15,13 @@ def _as_int(value: str | None, default: int) -> int:
         return default
 
 
+def _as_csv_tuple(value: str | None, default: tuple[str, ...]) -> tuple[str, ...]:
+    if not value:
+        return default
+    items = tuple(item.strip() for item in value.split(",") if item.strip())
+    return items or default
+
+
 @dataclass(frozen=True)
 class Settings:
     llm_model: str = os.getenv("LLM_MODEL", "llama3.2:3b")
@@ -35,6 +42,10 @@ class Settings:
     intervention_turns: int = int(os.getenv("INTERVENTION_TURNS", "12"))
     critic_enabled: bool = _as_bool(os.getenv("MCT_ENABLE_CRITIC"), True)
     local_only: bool = _as_bool(os.getenv("LOCAL_ONLY"), True)
+    cors_origins: tuple[str, ...] = _as_csv_tuple(
+        os.getenv("CORS_ORIGINS"),
+        ("http://localhost:5173", "http://127.0.0.1:5173"),
+    )
 
 
 settings = Settings()

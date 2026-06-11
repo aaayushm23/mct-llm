@@ -27,6 +27,19 @@ Open:
 
 The first run downloads the configured Ollama model, default `llama3.2:3b`, and may take several minutes. All session processing stays local to the machine.
 
+## Free Public Demo
+
+For a no-cost public pilot, run the app locally and expose the frontend through a Cloudflare Quick Tunnel:
+
+```bash
+docker compose up --build
+scripts/share-free-tunnel.sh
+```
+
+Share the printed `https://*.trycloudflare.com` URL with participants. Keep Docker and the tunnel terminal running while people test the app.
+
+See [docs/free-public-demo.md](docs/free-public-demo.md) for the full setup, limitations, and privacy notes.
+
 ## Local Development
 
 Start Ollama and pull a model:
@@ -77,4 +90,3 @@ Check Docker configuration:
 ```bash
 docker compose config
 ```
-
